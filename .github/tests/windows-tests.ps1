@@ -13,11 +13,15 @@ public static class U {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
+  public static string Front() { var s = new System.Text.StringBuilder(200); IntPtr h = GetForegroundWindow(); GetWindowText(h, s, 200); return h + " " + s; }
   public static string State() { P p; GetCursorPos(out p); return p.X + "," + p.Y + " fg=" + GetForegroundWindow(); }
 }
 "@
 function C { $ErrorActionPreference = 'Continue'; $a = @($args | ForEach-Object { "$_" -replace '(\\*)"', '$1$1\"' }); $o = (& $CTL @a 2>&1 | Out-String).Trim(); $script:code = $LASTEXITCODE; $o }
-function Check($name, $ok, $info) { $info = "$info" -replace "\s*[\r\n]+\s*", " / "; if ($ok) { "  ok    $name" } else { $script:fails++; "  FAIL  $name`n        got: $info" } }
+$script:front = $null
+# Also reports the first check after which another window was in front.
+function Check($name, $ok, $info) { $f = [U]::Front(); if ($script:front -and $f -ne $script:front) { "  note  foreground changed during '$name': $($script:front) -> $f"; $script:front = $f }; $info = "$info" -replace "\s*[\r\n]+\s*", " / "; if ($ok) { "  ok    $name" } else { $script:fails++; "  FAIL  $name`n        got: $info" } }
 function Ref($text, $pattern) { foreach ($l in ($text -split "`r?`n")) { if ($l -match "^([eb]\d+)\s+$pattern") { return $Matches[1] } }; throw "no element matching $pattern in:`n$text" }
 function Pixel($file, $x, $y) { $b = New-Object Drawing.Bitmap $file; $c = $b.GetPixel($x, $y); $b.Dispose(); "$($c.R),$($c.G),$($c.B)" }
 # Centre of the orange square in a screenshot, found from the picture alone.
@@ -36,7 +40,7 @@ function Desktop {
   Start-Sleep 1; $cover = Start-Process $tgt 'CoverWin', 50, 50 -PassThru; Start-Sleep 2   # covers AlphaWin
   try {
     [U]::SetForegroundWindow($cover.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300
-    $before = [U]::State()
+    $before = [U]::State(); $script:front = [U]::Front()
     $u = C ui --app AlphaWin --session one; $v = C ui --app BetaWin --session two
     $r = C click (Ref $u 'Button\s+"Save"') --session one
     Check 'sessions: click goes to its own window' ((C read --app AlphaWin) -match 'saved' -and (C read --app BetaWin) -notmatch 'saved') $r
@@ -73,6 +77,7 @@ function Desktop {
 
     $u = C ui --app AlphaWin --session one; C click (Ref $u 'Button\s+"Save"') --session one --cursor | Out-Null
     $v = C ui --app BetaWin --session two; C click (Ref $v 'Button\s+"Save"') --session two --cursor | Out-Null
+    Check 'cursors started' $true ''
     $g = @(Get-Process claude-ghost -ErrorAction SilentlyContinue).Count; $r = C sessions
     Check 'two Claude cursors at once, one per session' ($g -eq 2 -and ([regex]::Matches($r, 'cursor:on')).Count -eq 2) "$g $r"
     & $CUR stop --session one | Out-Null
@@ -80,7 +85,7 @@ function Desktop {
     & $CUR stop --session two | Out-Null
     Check 'pointer and foreground window never changed' ([U]::State() -eq $before) "$before -> $([U]::State())"
 
-    [U]::ShowWindow($b.MainWindowHandle, 6) | Out-Null; Start-Sleep -Milliseconds 500; $before = [U]::State()
+    [U]::ShowWindow($b.MainWindowHandle, 6) | Out-Null; Start-Sleep -Milliseconds 500; $before = [U]::State(); $script:front = [U]::Front()
     Check 'minimised window is explained' ((C shot --app BetaWin) -match 'minimised|no visible') ''
     $s = (C shot --window $b.MainWindowHandle --restore) -split "`r?`n"; $xy = Square $s[0]
     Check 'shot --restore keeps focus where it was' ([U]::State() -eq $before) "$before -> $([U]::State())"
@@ -96,7 +101,7 @@ function BrowserSuite {
   try {
     Start-Sleep 1
     $np = Start-Process notepad -PassThru; Start-Sleep 2; [U]::SetForegroundWindow($np.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300
-    $before = [U]::State()
+    $before = [U]::State(); $script:front = [U]::Front()
     $r = C browser tabs --profile p1; Check 'tabs are listed by name' ($r -match 't1' -and $r -match 't2' -and $r -match 't3') $r
 
     # Four sessions at the same time: three tabs of one browser plus a second browser.
