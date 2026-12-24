@@ -11,6 +11,8 @@
 #   claude-cursor demo              short tour inside the bound window
 #   claude-cursor find "App" [TITLE]  print "hwnd x y w h title"
 #   claude-cursor stop | status
+#   claude-cursor sessions          list sessions and whether their cursor is running
+#   Add --session NAME to any command (or set CLAUDE_CURSOR_SESSION) for a separate cursor.
 #   (start --screen [X Y] gives a whole-screen overlay; use only if the user asks for it)
 #
 # Same commands and behaviour as the macOS claude-cursor.sh. move/click/say/demo/attach do
@@ -18,13 +20,29 @@
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
-$Dir   = Join-Path $env:LOCALAPPDATA 'claude-ghost'
+$Root = Join-Path $env:LOCALAPPDATA 'claude-ghost'; $Dir = $Root
+$Session = "$env:CLAUDE_CURSOR_SESSION"; $argv = @()
+for ($i = 0; $i -lt $args.Count; $i++) { if ($args[$i] -eq '--session') { $Session = "$($args[++$i])" } else { $argv += $args[$i] } }
+if ($Session) {
+  if ($Session -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$') { 'session names use letters, digits, - and _ (max 32)'; exit 2 }
+  $Dir = Join-Path $Root "sessions\$($Session.ToLowerInvariant())"
+}
+$env:CLAUDE_CURSOR_SESSION = $Session   # nested calls (demo) stay in this session
+$Who = if ($Session) { "Claude ($Session)" } else { 'Claude' }
 $State = Join-Path $Dir 'state.txt'; $PidF = Join-Path $Dir 'pid'; $LastF = Join-Path $Dir 'last'
 $LabelF = Join-Path $Dir 'label'; $WidF = Join-Path $Dir 'wid'; $RectF = Join-Path $Dir 'rect'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Bin = Join-Path $Here 'claude-ghost.exe'; $Src = Join-Path $Here 'ghost.cs'
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $Utf8 = New-Object Text.UTF8Encoding($false)
+
+trap {
+  if ("$_" -notmatch 'Application Control|4551') { break }
+  'Windows blocked this program: Smart App Control (or a company policy) only allows signed or well-known apps,'
+  'and claude-cursor is built on your PC without a signature. It cannot run here until a signed release exists.'
+  'Smart App Control is under Windows Security > App & browser control; whether to change it is your decision.'
+  exit 3
+}
 
 function Alive {
   if (-not (Test-Path $PidF)) { return $false }
@@ -34,7 +52,7 @@ function Alive {
 function Label {
   if ($env:CLAUDE_CURSOR_LABEL) { return $env:CLAUDE_CURSOR_LABEL }
   if ((Test-Path $LabelF) -and (Get-Item $LabelF).Length -gt 0) { return [IO.File]::ReadAllText($LabelF, $Utf8) }
-  return 'Claude'
+  return $Who
 }
 function CurWid { if (Test-Path $WidF) { return (Get-Content $WidF -Raw).Trim() } else { return '0' } }
 function WriteState($x, $y, $click, $wid) {
@@ -59,10 +77,10 @@ function Build {
   $out = & $csc /nologo /optimize+ /target:winexe "/out:$Bin" /r:System.Drawing.dll /r:System.Windows.Forms.dll $Src 2>&1
   if ($LASTEXITCODE -ne 0) { $out; throw 'build failed' }
   "built $Bin"
-  $ctlSrc = Join-Path $Here 'control.cs'
-  if (Test-Path $ctlSrc) {
+  $ctlSrc = 'control.cs', 'pixels.cs', 'browser.cs' | ForEach-Object { Join-Path $Here $_ }
+  if (Test-Path $ctlSrc[0]) {
     $ctl = Join-Path $Here 'claude-control.exe'
-    $out = & $csc /nologo /optimize+ /target:exe "/out:$ctl" $ctlSrc 2>&1
+    $out = & $csc /nologo /optimize+ /target:exe "/out:$ctl" /r:System.Web.Extensions.dll /r:System.Drawing.dll $ctlSrc 2>&1
     if ($LASTEXITCODE -ne 0) { $out; throw 'build failed (claude-control)' }
     "built $ctl"
   }
@@ -116,8 +134,8 @@ function ParseTarget([string[]]$a) {
   return @{ Wid = $f[0]; X = $x; Y = $y; Desc = $(if ($f.Count -gt 5) { $f[5] } else { 'window' }) }
 }
 
-$cmd = if ($args.Count -gt 0) { $args[0] } else { 'status' }
-$rest = @(); if ($args.Count -gt 1) { $rest = @($args[1..($args.Count - 1)]) }
+$cmd = if ($argv.Count -gt 0) { $argv[0] } else { 'status' }
+$rest = @(); if ($argv.Count -gt 1) { $rest = @($argv[1..($argv.Count - 1)]) }
 
 switch ($cmd) {
   'build' { Build }
@@ -177,9 +195,16 @@ switch ($cmd) {
     Remove-Item -Force -ErrorAction SilentlyContinue $PidF, $LabelF, $WidF, $RectF
     'stopped'
   }
+  'sessions' {
+    $dirs = @($Root); $s = Join-Path $Root 'sessions'; if (Test-Path $s) { $dirs += @(Get-ChildItem $s -Directory | ForEach-Object { $_.FullName }) }
+    foreach ($d in $dirs) {
+      $PidF = Join-Path $d 'pid'; $n = if ($d -eq $Root) { '(default)' } else { Split-Path -Leaf $d }
+      "$n  $(if (Alive) { 'cursor running' } else { 'no cursor' })"
+    }
+  }
   'status' { if (Alive) { "running (window $(CurWid))" } else { 'not running' } }
   default {
-    'usage: claude-cursor build|start --app APP [--title T] [X Y]|start --window HWND [X Y]|attach ...|move X Y [1]|click X Y|say TEXT|demo|find APP [TITLE]|stop|status'
+    'usage: claude-cursor build|start --app APP [--title T] [X Y]|start --window HWND [X Y]|attach ...|move X Y [1]|click X Y|say TEXT|demo|find APP [TITLE]|sessions|stop|status  [--session NAME]'
     exit 2
   }
 }

@@ -9,6 +9,9 @@
 // It never moves the system pointer, never takes focus (WS_EX_NOACTIVATE), is click-through
 // (WS_EX_TRANSPARENT), has no taskbar button (WS_EX_TOOLWINDOW) and needs no special rights.
 //
+// With "Animation effects" turned off in Windows settings it moves straight to the point, without
+// tilt, trail, sparks or breathing glow, and shows a click as one fading ring.
+//
 // Effects (GDI+, 60 fps while moving): spring glide with overshoot, tilt toward travel, comet
 // trail, sparks, breathing glow, double ripple + spark burst + press squish on clicks, edge-aware
 // label pill, fade in/out.
@@ -68,6 +71,8 @@ static class N
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int p, out int v, int f);
+    public static bool ReducedMotion() { int on; return SystemParametersInfo(0x1042, 0, out on, 0) && on == 0; } // SPI_GETCLIENTAREAANIMATION
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
@@ -179,6 +184,8 @@ class Ghost : Form
     string label = "Claude";
     string lastStamp = "";
     bool pendingClick;
+    readonly bool calm = Environment.GetEnvironmentVariable("CLAUDE_CURSOR_MOTION") == "reduced"
+        || (Environment.GetEnvironmentVariable("CLAUDE_CURSOR_MOTION") != "full" && N.ReducedMotion());
     float squishT = 99, fade = 0, time;
     bool quitting;
     DateTime lastUpdate = DateTime.Now, lastFileTime;
@@ -275,6 +282,7 @@ class Ghost : Form
         float k = 210f, d = 19f;
         vx += ((tx - cx) * k - vx * d) * dt; vy += ((ty - cy) * k - vy * d) * dt;
         cx += vx * dt; cy += vy * dt;
+        if (calm) { cx = tx; cy = ty; vx = vy = 0; }
         float speed = (float)Math.Sqrt(vx * vx + vy * vy);
         float wantAngle = Math.Max(-28, Math.Min(28, vx * 0.03f));
         angle += (wantAngle - angle) * Math.Min(1, dt * 12);
@@ -284,9 +292,9 @@ class Ghost : Form
         float dist = (float)Math.Sqrt((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy));
         if (pendingClick && dist < 6)
         {
-            pendingClick = false; squishT = 0;
-            ripples.Add(new Ripple { X = tx, Y = ty, T = 0 }); ripples.Add(new Ripple { X = tx, Y = ty, T = -0.14f });
-            Spawn(tx, ty, 16, 220, 0.6f);
+            pendingClick = false; if (!calm) squishT = 0;
+            ripples.Add(new Ripple { X = tx, Y = ty, T = 0 }); if (!calm) ripples.Add(new Ripple { X = tx, Y = ty, T = -0.14f });
+            if (!calm) Spawn(tx, ty, 16, 220, 0.6f);
         }
         squishT += dt;
         for (int i = ripples.Count - 1; i >= 0; i--) { ripples[i].T += dt; if (ripples[i].T > 0.7f) ripples.RemoveAt(i); }
@@ -343,7 +351,7 @@ class Ghost : Form
             g.TranslateTransform(-ox, -oy);
 
             // Comet trail
-            for (int i = 1; i < trail.Count; i++)
+            for (int i = 1; i < trail.Count && !calm; i++)
             {
                 float f = (float)i / trail.Count;
                 using (var pen = new Pen(Color.FromArgb((int)(150 * f * f * a), Hot), 1 + 7 * f))
@@ -366,7 +374,7 @@ class Ghost : Form
             }
 
             // Breathing glow
-            float breathe = 0.5f + 0.5f * (float)Math.Sin(time * 2.4);
+            float breathe = calm ? 0.5f : 0.5f + 0.5f * (float)Math.Sin(time * 2.4);
             float gr = 24 + 6 * breathe;
             using (var path = new GraphicsPath())
             {
