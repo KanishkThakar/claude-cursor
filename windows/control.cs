@@ -86,6 +86,18 @@ namespace ClaudeControl
         IUIAutomationCondition CreateTrueCondition();
     }
 
+    // Windows 8+. Only AutoSetFocus is used; the 55 slots before it are IUIAutomation's own methods.
+    [ComImport, Guid("34723aff-0c9d-49d0-9896-7ab52df8cd8a"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IUIAutomation2
+    {
+        void _1(); void _2(); void _3(); void _4(); void _5(); void _6(); void _7(); void _8(); void _9(); void _10(); void _11();
+        void _12(); void _13(); void _14(); void _15(); void _16(); void _17(); void _18(); void _19(); void _20(); void _21(); void _22();
+        void _23(); void _24(); void _25(); void _26(); void _27(); void _28(); void _29(); void _30(); void _31(); void _32(); void _33();
+        void _34(); void _35(); void _36(); void _37(); void _38(); void _39(); void _40(); void _41(); void _42(); void _43(); void _44();
+        void _45(); void _46(); void _47(); void _48(); void _49(); void _50(); void _51(); void _52(); void _53(); void _54(); void _55();
+        int GetAutoSetFocus(); void SetAutoSetFocus(int on);
+    }
+
     [ComImport, Guid("fb377fbe-8ea6-46d5-9c73-6499642d3059"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IUIAutomationInvokePattern { void Invoke(); }
 
@@ -195,11 +207,12 @@ namespace ClaudeControl
             autoCursor = Get(o, "cursor") != null || Environment.GetEnvironmentVariable("CLAUDE_CURSOR_AUTO") == "1";
             string cmd = o.Pos.Count > 0 ? o.Pos[0] : "help";
             if (o.Pos.Count > 0) o.Pos.RemoveAt(0);
-            int code = 1;
+            int code = 1; IntPtr front = W.GetForegroundWindow(); int began = Environment.TickCount;
             try { code = Run(cmd, o); }
             catch (COMException e) { Fail("UI Automation error: " + e.Message); }
             catch (CdpException e) { Fail("browser: " + e.Message); }
             catch (IOException e) { Fail(e.Message); }
+            if (cmd != "focus") GiveBack(front, began);
             Log(cmd, code);
             return code;
         }
@@ -208,7 +221,9 @@ namespace ClaudeControl
         {
             if (cmd == "browser") return Browser(o);   // needs no UI Automation
             {
-                uia = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e")));
+                uia = (IUIAutomation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("e22ad333-b25f-460c-83d0-0581107395c9")));   // CUIAutomation8
+                // By default UI Automation focuses whatever it acts on, which brings that window forward.
+                ((IUIAutomation2)uia).SetAutoSetFocus(0);
                 switch (cmd)
                 {
                     case "windows": return ListWindows();
@@ -447,6 +462,7 @@ namespace ClaudeControl
         }
         static void PointAt(IntPtr hwnd, double[] r, string verb, bool click)
         {
+            W.GetWindowThreadProcessId(hwnd, out touchedPid);
             if (r == null || r.Length != 4 || !EnsureCursor(hwnd)) return;
             long wid = hwnd.ToInt64();
             string wf = Path.Combine(Dir, "wid");

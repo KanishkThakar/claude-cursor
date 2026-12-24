@@ -39,6 +39,9 @@ namespace ClaudeControl
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(int tid, ref GUITHREADINFO i);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+        [StructLayout(LayoutKind.Sequential)] public struct LASTINPUT { public int Size, Time; }
+        [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUT i);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
         [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
@@ -279,17 +282,25 @@ namespace ClaudeControl
             int e = Marshal.GetLastWin32Error();
             throw new IOException(e == 5 ? "Windows blocked it: that app runs as administrator and this doesn't" : "could not reach that window (error " + e + ")");
         }
-        static void WarnIfForward(IntPtr before, IntPtr h)
+        // Some apps bring themselves forward when used. Put the user's window back, unless the user
+        // has touched the mouse or keyboard since: then the change may be theirs.
+        static int touchedPid;
+        static void GiveBack(IntPtr before, int began)
         {
-            IntPtr now = W.GetForegroundWindow();
-            if (now != before && now == W.GetAncestor(h, 2)) Console.WriteLine("note: the app brought its own window forward");
+            IntPtr now = W.GetForegroundWindow(); int pid;
+            if (now == before || before == IntPtr.Zero || touchedPid == 0 || !W.IsWindow(before)) return;
+            W.GetWindowThreadProcessId(now, out pid); if (pid != touchedPid) return;
+            var li = new W.LASTINPUT { Size = 8 };
+            if (W.GetLastInputInfo(ref li) && unchecked(li.Time - began) > 0) return;
+            W.SetForegroundWindow(before); System.Threading.Thread.Sleep(50);
+            if (W.GetForegroundWindow() != before) Console.WriteLine("note: the app brought its own window forward");
         }
 
         static int ClickAt(Opts o)
         {
             IntPtr h; int x, y; if (!FromShot(o, out h, out x, out y)) return 1;
             bool right = Get(o, "right") != null, dbl = Get(o, "double") != null;
-            IntPtr child = ChildAt(h, x, y), before = W.GetForegroundWindow();
+            IntPtr child = ChildAt(h, x, y);
             logDetail = W.Proc(h) + " " + o.Pos[0] + "," + o.Pos[1];
             File.WriteAllText(Path.Combine(Dir, "input"), child.ToInt64().ToString(), Utf8);   // where text and key go
             PointAt(h, new double[] { x, y, 0, 0 }, "clicking", true);
@@ -319,7 +330,6 @@ namespace ClaudeControl
                 how = "sent a click to the window (check with shot)";
             }
             System.Threading.Thread.Sleep(120);
-            WarnIfForward(before, h);
             RestAt(h);
             Console.WriteLine(how);
             return 0;
@@ -389,7 +399,7 @@ namespace ClaudeControl
         {
             if (o.Pos.Count == 0) return Fail("open PROGRAM [ARGS]");
             logDetail = Path.GetFileName(o.Pos[0]);
-            var known = new HashSet<IntPtr>(TopWindows()); IntPtr before = W.GetForegroundWindow();
+            var known = new HashSet<IntPtr>(TopWindows());
             var sb = new List<string>(); foreach (string s in o.Pos) sb.Add(Quote(s));
             if (W.Launch(string.Join(" ", sb.ToArray())) == 0) return Fail("could not start " + o.Pos[0] + " (give its full path)");
             for (int i = 0; i < 40; i++)
@@ -400,7 +410,7 @@ namespace ClaudeControl
                     {
                         System.Threading.Thread.Sleep(300);
                         Console.WriteLine("opened window " + h.ToInt64() + " " + W.Proc(h) + " \"" + Short(W.Title(h), 60) + "\"");
-                        WarnIfForward(before, h);
+                        W.GetWindowThreadProcessId(h, out touchedPid);
                         return 0;
                     }
             }

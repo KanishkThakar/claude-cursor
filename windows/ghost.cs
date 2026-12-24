@@ -54,6 +54,7 @@ static class N
 
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc p, IntPtr l);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -208,6 +209,8 @@ class Ghost : Form
         timer.Interval = 15; timer.Tick += delegate { Tick(); }; timer.Start();
     }
 
+    // WinForms activates a program's first window, so visibility is handled here with SW_SHOWNA instead.
+    protected override void SetVisibleCore(bool value) { if (!IsHandleCreated) CreateHandle(); base.SetVisibleCore(false); }
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams
     {
@@ -304,8 +307,8 @@ class Ghost : Form
             if (s.Life > s.Max) sparks.RemoveAt(i);
         }
 
-        if (!vis) { if (shown) { Hide(); shown = false; } return; }
-        if (!shown) { Show(); shown = true; Bind(); }
+        if (!vis) { if (shown) { N.ShowWindow(Handle, 0); shown = false; } return; }
+        if (!shown) { Bind(); N.ShowWindow(Handle, 8); shown = true; }
         Render();
     }
 

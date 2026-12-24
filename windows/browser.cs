@@ -327,6 +327,11 @@ Options: --tab NAME picks a tab (default: this session's last one). --profile NA
 
         // ---------- the Claude cursor over the page ----------
         static IntPtr cursorWin;
+        static int BrowserPid(Cdp c)
+        {
+            foreach (Dict p in Cdp.List(c.Call("SystemInfo.getProcessInfo", null, 20000, true), "processInfo")) if (Cdp.Str(p, "type") == "browser") return Convert.ToInt32(p["id"]);
+            return 0;
+        }
         static void PointPage(Cdp c, double x, double y, string verb, bool click)
         {
             if (!autoCursor && !CursorOn()) return;
@@ -335,8 +340,7 @@ Options: --tab NAME picks a tab (default: this session's last one). --profile NA
                 string title = c.Eval("document.title||location.href.replace(/^https?:\\/\\//,'')") as string ?? "";
                 double dpr = Cdp.Num(c.Eval("devicePixelRatio"));
                 if (Cdp.Str(c.Call("Browser.getVersion", null, 20000, true), "userAgent").Contains("Headless")) return;
-                int pid = 0;
-                foreach (Dict p in Cdp.List(c.Call("SystemInfo.getProcessInfo", null, 20000, true), "processInfo")) if (Cdp.Str(p, "type") == "browser") pid = Convert.ToInt32(p["id"]);
+                int pid = BrowserPid(c);
                 foreach (var h in TopWindows())
                 {
                     int wp; W.GetWindowThreadProcessId(h, out wp);
@@ -482,7 +486,9 @@ Options: --tab NAME picks a tab (default: this session's last one). --profile NA
             {
                 if (c == null) return Fail("browser \"" + profile + "\" isn't open; run  browser open URL");
                 c.AcceptDialogs = Get(o, "accept-dialog") != null;
+                IntPtr front = W.GetForegroundWindow();
                 int code = BrowserRun(c, cmd, profile, o, a, started);
+                if (cmd != "close" && (started || W.GetForegroundWindow() != front)) try { touchedPid = BrowserPid(c); } catch (CdpException) { }
                 if (c.DialogNote != null) Console.WriteLine(c.DialogNote);
                 return code;
             }
