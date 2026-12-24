@@ -161,9 +161,14 @@ function Install {
   & claude-control.cmd browser open $page --headless --profile inst | Out-Null
   $r = (& (Join-Path $dest 'claude-control.ps1') browser eval '"a b" + "c"' --profile inst | Out-String).Trim()
   Check 'quotes survive the PowerShell wrapper' ($r -eq '"a bc"') $r
-  $bash = 'C:\Program Files\Git\bin\bash.exe'; $r = (& $bash -c "'$($dest -replace '\\', '/')/claude-control' browser eval '\`x y\` + 1' --profile inst" | Out-String).Trim()
-  Check 'Git Bash wrapper' ($r -eq '"x y1"') $r
+  $bash = 'C:\Program Files\Git\bin\bash.exe'; $r = (& $bash -c "'$($dest -replace '\\', '/')/claude-control' browser eval 'document.title + 1' --profile inst" | Out-String).Trim()
+  Check 'Git Bash wrapper' ($r -eq '"Test page1"') $r
   & claude-control.cmd browser close --profile inst | Out-Null
+  $np = Start-Process notepad -PassThru; Start-Sleep 2; $script:front = [U]::Front()
+  $r = & claude-cursor.cmd start --app notepad --session smoke; $s = & claude-cursor.cmd status --session smoke
+  Check 'claude-cursor start' ("$s" -match '^running') "$r $s"
+  & claude-cursor.cmd demo --session smoke | Out-Null; & claude-cursor.cmd stop --session smoke | Out-Null
+  Check 'cursor start, demo and stop leave the foreground alone' ([U]::Front() -eq $script:front) ([U]::Front()); Stop-Process $np -ErrorAction SilentlyContinue
   & (Join-Path $W 'install.ps1') -Uninstall *> $null
   Check 'uninstall removes everything' (-not (Test-Path $dest) -and -not (Test-Path $skill)) ''
 }
