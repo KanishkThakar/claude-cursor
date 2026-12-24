@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Kanishk Thakar. MIT License - https://github.com/KanishkThakar/claude-cursor
 //
 // The cursor lives INSIDE one target window. Its overlay is a per-pixel-alpha layered window with
-// the target's exact frame, OWNED by the target, so Windows keeps it directly above that window
-// only: other windows that cover the target cover the cursor too; it follows moves and resizes;
+// the target's exact frame, restacked directly above that window on every frame (not owned by it:
+// owning links the two programs' input, which made the cursor take focus). Other windows that cover the target cover the cursor too; it follows moves and resizes;
 // it hides when the target is minimised, closed or on another virtual desktop.
 //
 // It never moves the system pointer, never takes focus (WS_EX_NOACTIVATE), is click-through
@@ -61,12 +61,9 @@ static class N
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLong")] static extern int SetWindowLong32(IntPtr h, int i, int v);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")] static extern IntPtr SetWindowLongPtr64(IntPtr h, int i, IntPtr v);
-    public static void SetOwner(IntPtr h, IntPtr owner)
-    {
-        if (IntPtr.Size == 8) SetWindowLongPtr64(h, -8, owner); else SetWindowLong32(h, -8, owner.ToInt32());
-    }
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    public static bool IsTop(IntPtr h) { return (GetWindowLong(h, -20) & 8) != 0; }
+    public static void Stack(IntPtr h, IntPtr after) { SetWindowPos(h, after, 0, 0, 0, 0, 0x213); }   // keeps size and place, no activation
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
     [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT pt, ref SIZE sz, IntPtr src, ref POINT sp, int key, ref BLEND b, int flags);
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
@@ -204,7 +201,7 @@ class Ghost : Form
     {
         this.statePath = statePath;
         cx = tx = x; cy = ty = y; target = wid;
-        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+        Text = "claude-ghost"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
         Bounds = new Rectangle(-32000, -32000, 1, 1);
         timer.Interval = 15; timer.Tick += delegate { Tick(); }; timer.Start();
     }
@@ -229,9 +226,26 @@ class Ghost : Form
         {
             var v = SystemInformation.VirtualScreen;
             rect.L = v.Left; rect.T = v.Top; rect.R = v.Right; rect.B = v.Bottom;
-            N.SetOwner(Handle, IntPtr.Zero); TopMost = true;
+            TopMost = true;
         }
-        else { TopMost = false; N.SetOwner(Handle, target); }
+        else { TopMost = false; Restack(); }
+    }
+
+    // Sit directly above the target, below anything that covers it.
+    void Restack()
+    {
+        if (target == IntPtr.Zero) return;
+        IntPtr above = N.GetWindow(target, 3);
+        for (int i = 0; i < 8 && above != IntPtr.Zero; i++)
+        {
+            if (above == Handle) return;
+            if (N.Title(above) != Text) break;      // another session's cursor on the same window may sit in between
+            above = N.GetWindow(above, 3);
+        }
+        above = N.GetWindow(target, 3);
+        bool top = N.IsTop(target);
+        if (top != N.IsTop(Handle)) N.Stack(Handle, new IntPtr(top ? -1 : -2));
+        N.Stack(Handle, above == IntPtr.Zero || N.IsTop(above) != top ? new IntPtr(top ? -1 : 0) : above);
     }
 
     void Poll()
@@ -277,7 +291,7 @@ class Ghost : Form
         if (!quitting && (DateTime.Now - lastUpdate).TotalMinutes > 20) quitting = true;
 
         bool vis = true;
-        if (now - lastBind > 0.08 || !shown) { lastBind = now; vis = TargetVisible(); if (!vis && target != IntPtr.Zero && !N.IsWindow(target)) quitting = true; }
+        if (now - lastBind > 0.03 || !shown) { lastBind = now; vis = TargetVisible(); if (!vis && target != IntPtr.Zero && !N.IsWindow(target)) quitting = true; }
         fade = quitting ? Math.Max(0, fade - dt * 4) : Math.Min(1, fade + dt * 4);
         if (quitting && fade <= 0) { timer.Stop(); Close(); return; }
 
@@ -309,6 +323,7 @@ class Ghost : Form
 
         if (!vis) { if (shown) { N.ShowWindow(Handle, 0); shown = false; } return; }
         if (!shown) { Bind(); N.ShowWindow(Handle, 8); shown = true; }
+        Restack();
         Render();
     }
 

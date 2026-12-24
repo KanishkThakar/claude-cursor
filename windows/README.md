@@ -59,7 +59,7 @@ See `claude-control help` and `claude-control browser help` for screenshots, web
 | `claude-cursor.cmd`, `claude-cursor`, `claude-control.cmd`, `claude-control` | Wrappers for cmd/PowerShell and Git Bash |
 | `install.ps1`, `install.cmd` | One-click installer |
 
-- **Window-bound:** the overlay is *owned* by the target window (`GWLP_HWNDPARENT`), so Windows keeps it directly above that window and nothing else. Other windows cover it; it follows moves and resizes (frame from `DWMWA_EXTENDED_FRAME_BOUNDS`); it hides when the target is minimised, closed or cloaked on another virtual desktop.
+- **Window-bound:** the overlay keeps itself directly above the target window and nothing else. It is not *owned* by it, because that would link the two programs' input and take focus. Other windows cover it; it follows moves and resizes (frame from `DWMWA_EXTENDED_FRAME_BOUNDS`); it hides when the target is minimised, closed or cloaked on another virtual desktop.
 - **Never takes over:** click-through, never activated, no taskbar button. Your pointer is never moved.
 - **DPI aware:** per-monitor v2, so coordinates are physical pixels, the same as UI Automation `BoundingRectangle`.
 - **State:** `%LOCALAPPDATA%\claude-ghost\state.txt`, same `x|y|label|click|stamp|hwnd` format as macOS. Named sessions use `sessions\NAME\` in the same folder.

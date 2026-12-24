@@ -16,6 +16,11 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int n);
   public static string Front() { var s = new System.Text.StringBuilder(200); IntPtr h = GetForegroundWindow(); GetWindowText(h, s, 200); return h + " " + s; }
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  // Process ids of the visible windows above h, nearest first.
+  public static string Above(IntPtr h) { string s = ""; while ((h = GetWindow(h, 3)) != IntPtr.Zero) { if (!IsWindowVisible(h)) continue; int p; GetWindowThreadProcessId(h, out p); s += p + " "; } return s; }
   public static string State() { P p; GetCursorPos(out p); return p.X + "," + p.Y + " fg=" + GetForegroundWindow(); }
 }
 "@
@@ -82,6 +87,12 @@ function Desktop {
     Check 'cursors started' $true ''
     $g = @(Get-Process claude-ghost -ErrorAction SilentlyContinue).Count; $r = C sessions
     Check 'two Claude cursors at once, one per session' ($g -eq 2 -and ([regex]::Matches($r, 'cursor:on')).Count -eq 2) "$g $r"
+    $g1 = (Get-Content "$env:LOCALAPPDATA\claude-ghost\sessions\one\pid" -Raw).Trim(); $z = [U]::Above($a.MainWindowHandle)
+    Check 'cursor sits on its window, below the window covering it' ($z -match "^$g1 " -and $z -match " $($cover.Id) ") "$g1 / $($cover.Id) in $z"
+    & $CUR attach --app CoverWin --session one | Out-Null; Start-Sleep -Milliseconds 400
+    Check 'attaching to the window in use does not take its focus' ([U]::Front() -like '*CoverWin' -and [U]::Above($cover.MainWindowHandle) -match "^$g1 ") "$([U]::Front()) $([U]::Above($cover.MainWindowHandle))"
+    [U]::SetForegroundWindow($b.MainWindowHandle) | Out-Null; [U]::SetForegroundWindow($cover.MainWindowHandle) | Out-Null; Start-Sleep -Milliseconds 300
+    Check 'cursor stays on its window after switching' ([U]::Above($cover.MainWindowHandle) -match "^$g1 ") ([U]::Above($cover.MainWindowHandle))
     & $CUR stop --session one | Out-Null
     Check 'stop ends only its own cursor' (@(Get-Process claude-ghost -ErrorAction SilentlyContinue).Count -eq 1) ''
     & $CUR stop --session two | Out-Null
