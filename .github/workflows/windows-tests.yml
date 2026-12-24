@@ -1,0 +1,26 @@
+name: Windows tests
+on:
+  push:
+    paths: ['windows/**', '.github/tests/**', '.github/workflows/windows-tests.yml']
+  pull_request:
+    paths: ['windows/**', '.github/tests/**', '.github/workflows/windows-tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: { suite: [desktop, browser, install] }
+    name: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: windows\claude-cursor.ps1 build
+      - name: Test
+        shell: powershell
+        timeout-minutes: 5
+        run: .github\tests\windows-tests.ps1 ${{ matrix.suite }}

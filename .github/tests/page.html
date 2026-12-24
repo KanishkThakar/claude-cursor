@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Test page</title>
+<style>body{font:16px sans-serif;margin:20px}#canvas{background:#c60}#cover{position:fixed;inset:0;background:#0008;color:#fff;display:none}</style>
+<h1>Order form</h1>
+<label>Name <input id="name"></label> <label>Secret <input id="pw" type="password"></label>
+<label>Size <select id="size"><option value="s">Small</option><option value="l">Large</option></select></label>
+<label><input type="checkbox" id="ok"> Agree</label>
+<label>Day <input type="date" id="day"></label>
+<label>File <input type="file" id="file"></label>
+<div id="note" contenteditable role="textbox" aria-label="Note">old</div>
+<button onclick="out.textContent='sent '+document.getElementById('name').value">Send</button>
+<button onclick="out.textContent='confirm '+confirm('Really?')">Ask</button>
+<button onclick="cover.style.display='block'">Show cover</button>
+<button onclick="setTimeout(()=>out.textContent='late text',1200)">Later</button>
+<p id="out">nothing yet</p>
+<canvas id="canvas" width="200" height="100"></canvas>
+<iframe srcdoc="<button onclick=&quot;this.textContent='Inner done'&quot;>Inner</button>" width="200" height="60"></iframe>
+<div style="height:3000px"></div><button onclick="out.textContent='far'">Far button</button>
+<div id="cover">Cookie banner</div>
+<script>
+const out=document.getElementById('out'),cover=document.getElementById('cover');
+document.getElementById('canvas').onclick=e=>out.textContent='canvas '+(e.isTrusted?'trusted ':'fake ')+Math.round(e.offsetX)+','+Math.round(e.offsetY);
+document.getElementById('name').onkeydown=e=>{if(e.key==='Enter')out.textContent='enter key'};
+let n=0;setInterval(()=>{n++;document.body.dataset.ticks=n},100);
+</script>

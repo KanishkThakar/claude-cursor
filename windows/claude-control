@@ -1,4 +1,9 @@
 #!/bin/sh
 # claude-control - Git Bash wrapper (Claude Code on Windows runs Git Bash).
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# Run the built program directly when it is up to date: faster, and quotes in arguments survive.
+EXE="$HERE/claude-control.exe"
+if [ -x "$EXE" ] && [ ! "$HERE/control.cs" -nt "$EXE" ] && [ ! "$HERE/pixels.cs" -nt "$EXE" ] && [ ! "$HERE/browser.cs" -nt "$EXE" ]; then
+  exec "$EXE" "$@"
+fi
 exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$HERE/claude-control.ps1" 2>/dev/null || echo "$HERE/claude-control.ps1")" "$@"

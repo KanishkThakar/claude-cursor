@@ -11,7 +11,7 @@ Complete the user's GUI task with observable evidence, using the tools this sess
 
 | Task | macOS | Windows |
 |---|---|---|
-| Websites | Claude in Chrome, in Claude's own work tabs ([background browser](references/background-browser.md)) | same |
+| Websites | Claude in Chrome, in Claude's own work tabs ([background browser](references/background-browser.md)) | `claude-control browser` (no extension). Claude in Chrome only when the task needs the user's own logged-in Chrome |
 | Desktop apps, background | An app-bound Accessibility controller offered by this session (for example a background computer-use MCP) | `claude-control` (UI Automation, in this repo) |
 | Show where Claude acts | `claude-cursor` (window-bound overlay) | `claude-cursor` (window-bound overlay) |
 | Global pointer (takes over the mouse) | Only when the user asks for it ([connector notes](references/computer-use-mcp.md)) | Only when the user asks for it |
@@ -36,10 +36,32 @@ If a tool is missing, a permission is denied or the organization blocks it, repo
 | `CTL type e7 "text" [--append]` | Set the value of an edit field |
 | `CTL read [e7]` | Text of one element, or all named text in the window |
 | `CTL focus e7` | Give an element keyboard focus (may bring its window forward; say so first) |
+| `CTL scroll e7 up\|down` / `CTL scroll e7 --into-view` | Scroll a list, or bring an element into view |
+| `CTL wait --app notepad --name Save [--gone] [--timeout 10]` | Wait for an element instead of guessing a delay |
+| `CTL shot --app myapp [--restore]` | Screenshot of one window, even when covered. Prints a PNG path: read that image |
+| `CTL clickat X Y [--right] [--double]`, `CTL scrollat X Y up\|down [N]` | Act at pixels of the last `shot` |
+| `CTL text "..."`, `CTL key Enter` | Type into the field you last clicked with `clickat` |
+| `CTL open notepad` | Start a program without taking focus |
+| `CTL doctor` | Check the setup |
+
+Use `ui` first and `shot` when elements are missing. `clickat`, `text` and `key` only report that input was sent, so confirm with another `shot`.
+
+**Sessions:** pass `--session NAME` on every command, with a different name for each agent or parallel task. Each has its own refs, screenshot, browser tab and cursor. Without it, two agents overwrite each other. Add `--cursor` when the user wants to see the Claude cursor.
+
+### Websites on Windows: `CTL browser`
+
+No extension and no Claude login needed. `CTL browser help` lists everything.
+
+1. `CTL browser open URL --session docs --tab main`, then `snap` for numbered elements (`b12 button "Save"`).
+2. `click b12`, `type b7 "text" [--submit]`, `key Tab`, `read`, `wait "Saved"`, `shot`, `click X Y`.
+3. Run `snap` again after the page changes; old refs are refused.
+4. More tabs: `browser new URL --tab NAME`. More browsers: `--profile NAME`. Parallel agents may share a profile, each in its own tab.
+
+The profile is Claude's own and starts signed out. When a site needs a login, ask the user to sign in themselves in that window. Never type their password. Alert and confirm boxes are cancelled unless you pass `--accept-dialog`; use it only for a step the user approved.
 
 When the Claude Cursor is running, `click`, `type`, `focus` and `read` move it to the element first and set its label (`Claude · clicking`, `Claude · typing`, ...), attaching it to the element's window if needed. Start it with `claude-cursor start --app <app>` when the user wants to see it.
 
-Limits: elements that expose no pattern (custom-drawn apps, games, some canvases) cannot be driven in the background. Say so; don't fall back to the global mouse unless the user asks. Refs go stale when the UI changes: run `ui` again.
+Limits: some apps ignore background input (many games, apps running as administrator), and key combinations can't be sent to desktop apps. If Windows blocks the program (Smart App Control), report that message; don't try to get around it. Say so; don't fall back to the global mouse unless the user asks. Refs go stale when the UI changes: run `ui` again.
 
 ## macOS: desktop apps
 
@@ -57,7 +79,7 @@ The orange "Claude" arrow lives inside the one window Claude works in: clipped t
 
 ## Browser work without taking over
 
-For websites, read [background browser control](references/background-browser.md) first. Work in your own tab group with explicit tab IDs. Do not move the system pointer, activate Chrome, switch the user's tab, use the clipboard or send global shortcuts. Keep working while the user works elsewhere; yield a tab only if they start using that same tab. Verify outcomes with tab-scoped reads.
+On Windows use `CTL browser` (above). For Claude in Chrome, read [background browser control](references/background-browser.md) first. Work in your own tab group with explicit tab IDs. Do not move the system pointer, activate Chrome, switch the user's tab, use the clipboard or send global shortcuts. Keep working while the user works elsewhere; yield a tab only if they start using that same tab. Verify outcomes with tab-scoped reads.
 
 ## Focus and coordinate discipline
 
