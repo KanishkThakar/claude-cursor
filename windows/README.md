@@ -67,6 +67,7 @@ See `claude-control help` and `claude-control browser help` for screenshots, web
 ## Limits
 
 - **Smart App Control:** when it is on, Windows blocks these programs because they are built on your PC without a signature. The commands say so. The fix is a signed release.
+- **Covered windows:** screenshots, `click`, `type` and most `clickat` clicks work while another window covers the app. Some apps ignore a `clickat` on the covered part itself; the command warns when that applies.
 - **Key combinations** such as Ctrl+S can't be sent to a desktop app in the background. Use its menu or button. They do work in `browser`.
 - **Minimised windows** have no picture. `shot --restore` reopens one behind your other windows.
 - **Browser profiles** live in `%LOCALAPPDATA%\claude-ghost\browsers` and hold whatever you sign in to there. While one is open, other programs running under your Windows account could control it too. `browser close` ends that; delete the folder to forget it.

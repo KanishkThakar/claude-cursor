@@ -43,6 +43,7 @@ namespace ClaudeControl
         [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUT i);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
         [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -327,7 +328,8 @@ namespace ClaudeControl
                 uint down = right ? 0x204u : 0x201u; int mk = right ? 2 : 1;
                 Post(child, 0x200, 0, l); Post(child, down, mk, l); Post(child, down + 1, 0, l);
                 if (dbl) { Post(child, down + 2, mk, l); Post(child, down + 1, 0, l); }
-                how = "sent a click to the window (check with shot)";
+                bool covered = W.GetAncestor(W.WindowFromPoint(new W.POINT { X = x, Y = y }), 2) != W.GetAncestor(h, 2);
+                how = covered ? "sent a click, but another window covers that spot and some apps ignore such clicks (check with shot)" : "sent a click to the window (check with shot)";
             }
             System.Threading.Thread.Sleep(120);
             RestAt(h);

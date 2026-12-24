@@ -1,4 +1,5 @@
-# Real end-to-end tests for claude-control on Windows:  windows-tests.ps1 desktop | browser
+# Real end-to-end tests for claude-control on Windows:  windows-tests.ps1 desktop | browser | install
+# (install changes the PATH and skills of the current user, then uninstalls: meant for CI)
 # Every check also has to leave the user's pointer and foreground window alone.
 param([string]$Suite = 'desktop')
 $ErrorActionPreference = 'Stop'
@@ -53,8 +54,9 @@ function Desktop {
     Check 'clickat reaches a custom-drawn area' ((C read --app AlphaWin) -match 'Left square (9\d|10\d),(5\d|6\d)') "$r / $(C read --app AlphaWin)"
     C clickat $xy[0] $xy[1] --right --session one | Out-Null
     Check 'right click' ((C read --app AlphaWin) -match 'Right square') (C read --app AlphaWin)
-    C clickat $xy[0] $xy[1] --double --session one | Out-Null
-    Check 'double click' ((C read --app AlphaWin) -match 'double square') (C read --app AlphaWin)
+    Check 'a click on a covered spot carries a warning' ($r -match 'covers that spot') $r
+    $s = (C shot --app BetaWin --session two) -split "`r?`n"; $q = Square $s[0]; C clickat $q[0] $q[1] --double --session two | Out-Null
+    Check 'double click' ((C read --app BetaWin) -match 'double square') (C read --app BetaWin)
 
     $box = (C find --app AlphaWin --type Edit --session one); $null = $box -match '@(-?\d+),(-?\d+) (\d+)x(\d+)'; $bx = [int]$Matches[1] + 20; $by = [int]$Matches[2] + 8
     $win = (C windows) -split "`r?`n" | Where-Object { $_ -match 'AlphaWin' }; $null = $win -match '" (-?\d+),(-?\d+) '; $px = $bx - [int]$Matches[1]; $py = $by - [int]$Matches[2]
@@ -149,7 +151,24 @@ function BrowserSuite {
   } finally { foreach ($p in 'p1', 'p2', 'p3') { C browser close --profile $p | Out-Null }; if ($np) { Stop-Process $np -ErrorAction SilentlyContinue } }
 }
 
+function Install {
+  $dest = Join-Path $env:LOCALAPPDATA 'Programs\ClaudeCursor'; $skill = Join-Path $env:USERPROFILE '.claude\skills\computer-control'
+  & (Join-Path $W 'install.ps1') -NoDemo *> $null
+  foreach ($f in 'claude-ghost.exe', 'claude-control.exe', 'browser.cs', 'pixels.cs') { Check "installed $f" ((Test-Path "$dest\$f") -and (Test-Path "$skill\scripts\$f")) '' }
+  $env:Path = "$dest;$env:Path"; $r = (& claude-control.cmd doctor | Out-String)
+  Check 'doctor' ($r -match 'on PATH:\s+yes' -and $r -match 'UI Automation:\s+ok' -and $r -match 'Chrome:\s+C:') $r
+  $page = ([Uri](Join-Path $PSScriptRoot 'page.html')).AbsoluteUri
+  & claude-control.cmd browser open $page --headless --profile inst | Out-Null
+  $r = (& (Join-Path $dest 'claude-control.ps1') browser eval '"a b" + "c"' --profile inst | Out-String).Trim()
+  Check 'quotes survive the PowerShell wrapper' ($r -eq '"a bc"') $r
+  $bash = 'C:\Program Files\Git\bin\bash.exe'; $r = (& $bash -c "'$($dest -replace '\\', '/')/claude-control' browser eval '\`x y\` + 1' --profile inst" | Out-String).Trim()
+  Check 'Git Bash wrapper' ($r -eq '"x y1"') $r
+  & claude-control.cmd browser close --profile inst | Out-Null
+  & (Join-Path $W 'install.ps1') -Uninstall *> $null
+  Check 'uninstall removes everything' (-not (Test-Path $dest) -and -not (Test-Path $skill)) ''
+}
+
 "== $Suite"
-if ($Suite -eq 'browser') { BrowserSuite } else { Desktop }
+if ($Suite -eq 'browser') { BrowserSuite } elseif ($Suite -eq 'install') { Install } else { Desktop }
 if ($script:fails) { "$($script:fails) check(s) failed"; exit 1 }
 'all checks passed'

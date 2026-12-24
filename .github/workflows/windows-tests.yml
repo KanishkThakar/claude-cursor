@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 8
     strategy:
       fail-fast: false
-      matrix: { suite: [desktop, browser] }
+      matrix: { suite: [desktop, browser, install] }
     name: ${{ matrix.suite }}
     steps:
       - uses: actions/checkout@v4
