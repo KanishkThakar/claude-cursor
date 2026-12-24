@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- Windows: `claude-control browser` drives Chrome or Edge in the background without an extension, with any number of tabs and separate browsers.
+- Windows: `shot`, `clickat`, `scrollat`, `text` and `key` work from a screenshot of one window, even when it is covered.
+- Windows: `--session NAME` keeps parallel sessions apart, each with its own Claude cursor.
+- Windows: `scroll`, `wait`, `open`, `doctor` and an opt-in action `log`; the cursor respects reduced motion.
+- Windows: a clear message when Smart App Control blocks the unsigned programs; quotes in typed text now survive.
+- End-to-end Windows tests in CI.
+
 ## 0.5.0 - 2026-11-24
 - `claude-control` for Windows: background computer use (windows, ui, find, click, type, read, focus) through the native IUIAutomation COM API, with the cursor gliding to every element. The managed .NET client sees classic Win32 controls as bare panes on Windows build 26100, so it isn't used.
 - `/computer-control` skill (macOS + Windows): background browser work, app-bound desktop control, diagnosis, and the cursor. Installed by both installers next to `/claude-cursor`.

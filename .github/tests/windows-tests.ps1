@@ -17,7 +17,7 @@ public static class U {
 }
 "@
 function C { $ErrorActionPreference = 'Continue'; $a = @($args | ForEach-Object { "$_" -replace '(\\*)"', '$1$1\"' }); $o = (& $CTL @a 2>&1 | Out-String).Trim(); $script:code = $LASTEXITCODE; $o }
-function Check($name, $ok, $info) { if ($ok) { "  ok    $name" } else { $script:fails++; "  FAIL  $name`n        got: $info" } }
+function Check($name, $ok, $info) { $info = "$info" -replace "\s*[\r\n]+\s*", " / "; if ($ok) { "  ok    $name" } else { $script:fails++; "  FAIL  $name`n        got: $info" } }
 function Ref($text, $pattern) { foreach ($l in ($text -split "`r?`n")) { if ($l -match "^([eb]\d+)\s+$pattern") { return $Matches[1] } }; throw "no element matching $pattern in:`n$text" }
 function Pixel($file, $x, $y) { $b = New-Object Drawing.Bitmap $file; $c = $b.GetPixel($x, $y); $b.Dispose(); "$($c.R),$($c.G),$($c.B)" }
 # Centre of the orange square in a screenshot, found from the picture alone.
@@ -126,7 +126,7 @@ function BrowserSuite {
     C browser click (Ref $s 'button\s+"Later"') @o | Out-Null; Check 'wait for text' ((C browser wait 'late text' --timeout 5 @o) -eq 'found') ''
     C browser click (Ref $s 'button\s+"Far') @o | Out-Null; Check 'scrolls to a far element' ((C browser read @o) -match 'far') ''
     C browser key Home @o | Out-Null; C browser eval 'scrollTo(0,0)' @o | Out-Null
-    $f = (C browser shot @o) -split "`r?`n"; $box = (C browser eval '(()=>{const r=document.getElementById(`canvas`).getBoundingClientRect();return Math.round(r.x+50)+` `+Math.round(r.y+40)+` `+innerWidth})()' @o).Trim('"') -split ' '
+    $f = (C browser shot @o) -split "`r?`n"; $box = (C browser eval '(()=>{const r=document.getElementById(`canvas`).getBoundingClientRect();return Math.round(r.x+50)+` `+Math.round(r.y+40)+` `+document.documentElement.clientWidth})()' @o).Trim('"') -split ' '
     $img = New-Object Drawing.Bitmap $f[0]; $k = $img.Width / [int]$box[2]; $img.Dispose(); $cx = [int]([int]$box[0] * $k); $cy = [int]([int]$box[1] * $k)
     Check 'screenshot of a background tab' ((Pixel $f[0] $cx $cy) -eq '204,102,0') (Pixel $f[0] $cx $cy)
     C browser click $cx $cy @o | Out-Null; $r = C browser read @o; Check 'click from the screenshot, as a real event' ($r -match 'canvas trusted (49|50|51),(39|40|41)') $r

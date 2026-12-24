@@ -19,6 +19,8 @@ Typical capabilities, when present:
 
 Use the fully qualified names and parameters from the live tool schemas. Do not confuse the Chrome `computer` tool with `computer-use-mcp`'s global desktop `computer` tool. Codex's `cua` API and `nameSession` are not automatically available in Claude.
 
+If a call returns "Browser extension is not connected" or "No browsers are connected", a likely cause is that the extension is signed in to a different Claude account or organization than this session. Ask the user to compare `/status` with the extension's login, sign the extension in to the matching account, and reconnect with `/chrome`. On Windows, offer `claude-control browser` instead: it needs no extension, but uses its own profile, so the user may have to sign in to sites again.
+
 If the Chrome tools are missing, check the session's supported Chrome connection UI. Official CLI documentation uses `/chrome` to inspect status and `claude --chrome` when starting a CLI session; do not start another agent just to test this, and do not assume every Desktop version exposes the same command. The extension must be installed, connected, and authenticated in the intended Claude account/organization. An API key in a hosted app does not connect the local Chrome extension. Report the exact observed connection problem without changing organization or security settings.
 
 ## Own tabs and group

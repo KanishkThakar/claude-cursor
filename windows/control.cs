@@ -127,7 +127,7 @@ namespace ClaudeControl
     {
         public const int BoundingRectangle = 30001, ProcessId = 30002, ControlType = 30003, Name = 30005,
             IsEnabled = 30010, AutomationId = 30011, ClassName = 30012, NativeWindowHandle = 30020, IsOffscreen = 30022,
-            IsExpandCollapse = 30028, IsInvoke = 30031, IsSelectionItem = 30036, IsText = 30040, IsToggle = 30041,
+            IsExpandCollapse = 30028, IsInvoke = 30031, IsScroll = 30034, IsSelectionItem = 30036, IsText = 30040, IsToggle = 30041,
             IsValue = 30043, Value = 30045, ValueIsReadOnly = 30046, ExpandCollapseState = 30070, ToggleState = 30086;
         public const int PInvoke = 10000, PValue = 10002, PExpandCollapse = 10005, PSelectionItem = 10010, PText = 10014, PToggle = 10015, PScroll = 10004, PScrollItem = 10017;
     }
@@ -318,6 +318,7 @@ namespace ClaudeControl
             if (B(Prop(e, P.IsSelectionItem))) it.Pats.Add("select");
             if (B(Prop(e, P.IsExpandCollapse))) it.Pats.Add("expand");
             if (B(Prop(e, P.IsText))) it.Pats.Add("text");
+            if (B(Prop(e, P.IsScroll))) it.Pats.Add("scroll");
             if (it.Pats.Contains("value")) it.Value = S(Prop(e, P.Value));
             var r = Prop(e, P.BoundingRectangle) as double[];
             if (r != null && r.Length == 4) { it.X = (int)r[0]; it.Y = (int)r[1]; it.Wd = (int)r[2]; it.Ht = (int)r[3]; }

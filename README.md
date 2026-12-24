@@ -119,7 +119,34 @@ claude-control click e1                        # invoke / toggle / select / expa
 claude-control read e1
 ```
 
-Elements that expose no UI Automation pattern (games, custom-drawn canvases) can't be driven in the background; it says so instead of grabbing your mouse.
+Apps that UI Automation can't see into can be driven from a screenshot instead. It works while other windows cover the app:
+
+```powershell
+claude-control shot --app myapp                # prints the path of a PNG
+claude-control clickat 320 180                 # pixels of that picture
+claude-control text "typed in the background"
+claude-control key Enter
+```
+
+Some programs ignore background input (many games, apps running as administrator). It never falls back to your mouse, so check the result with another `shot`.
+
+### Websites, without an extension
+
+`claude-control browser` drives Chrome or Edge directly. It needs no extension and no Claude login in the browser.
+
+```powershell
+claude-control browser open example.com
+claude-control browser snap                    # b1 link "More information" ...
+claude-control browser click b1
+claude-control browser new github.com --tab docs     # more tabs, each with a name
+claude-control browser open example.com --profile work   # a second, separate browser
+```
+
+Chrome only allows this on a separate profile, so Claude gets its own. It is not signed in to your accounts: sign in there once and that profile remembers it. To work in your everyday Chrome with its logins, use Claude in Chrome, which needs the extension signed in to the **same Claude account and organization** as Claude Code.
+
+### Several at once
+
+Add `--session NAME` to any command. Each session has its own element list, screenshot, tab and Claude cursor, so several agents can work in different apps and tabs at the same time. `--cursor` shows the session's cursor automatically.
 
 ## Use it with Claude Code
 
@@ -170,7 +197,7 @@ The real clicks and typing still go through your background computer-use control
 | Platform | Status | Tested on |
 |---|---|---|
 | **macOS** | ✅ Working | macOS 26.6, Apple silicon (M5 Max), Swift 6.4. Built, positioned to within 1 px, bound to Microsoft Word and test windows, and confirmed click-through. |
-| **Windows** | ✅ Working | Windows 10/11. Built by the `csc.exe` that ships with Windows; Built with the `csc.exe` that ships with Windows; every push is compiled and smoke-tested in Notepad by [CI](.github/workflows/windows.yml), including the one-line installer. |
+| **Windows** | ✅ Working (not with Smart App Control on: it blocks unsigned programs) | Windows 10/11. Built by the `csc.exe` that ships with Windows; Built with the `csc.exe` that ships with Windows; every push is compiled and smoke-tested in Notepad by [CI](.github/workflows/windows.yml), including the one-line installer. |
 | Multiple monitors (macOS) | ⚠️ Untested | Should work (one panel, global coordinates). Reports welcome. |
 
 ## FAQ

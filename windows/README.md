@@ -43,6 +43,8 @@ claude-control click e20
 claude-control read e1
 ```
 
+See `claude-control help` and `claude-control browser help` for screenshots, websites, scrolling and waiting. `claude-control doctor` checks the setup.
+
 `--app` matches the process name (`notepad`, `winword`, `chrome`) or the window title (`Calculator`). Works from cmd, PowerShell and Git Bash (the shell Claude Code uses on Windows).
 
 ## How it works
@@ -52,10 +54,25 @@ claude-control read e1
 | `ghost.cs` | The overlay: a per-pixel-alpha layered window (`WS_EX_LAYERED \| TRANSPARENT \| NOACTIVATE \| TOOLWINDOW`) drawn with GDI+ at 60 fps |
 | `claude-cursor.ps1` | Controller: `start` / `attach` / `move` / `click` / `say` / `demo` / `find` / `stop` / `status` |
 | `control.cs`, `claude-control.ps1` | `claude-control`: background computer use through the native IUIAutomation COM API |
+| `pixels.cs` | Screenshots of covered windows (`PrintWindow`), clicks and typing by window message, sessions, log, `doctor` |
+| `browser.cs` | Chrome and Edge over the DevTools protocol, without an extension |
 | `claude-cursor.cmd`, `claude-cursor`, `claude-control.cmd`, `claude-control` | Wrappers for cmd/PowerShell and Git Bash |
 | `install.ps1`, `install.cmd` | One-click installer |
 
 - **Window-bound:** the overlay is *owned* by the target window (`GWLP_HWNDPARENT`), so Windows keeps it directly above that window and nothing else. Other windows cover it; it follows moves and resizes (frame from `DWMWA_EXTENDED_FRAME_BOUNDS`); it hides when the target is minimised, closed or cloaked on another virtual desktop.
 - **Never takes over:** click-through, never activated, no taskbar button. Your pointer is never moved.
 - **DPI aware:** per-monitor v2, so coordinates are physical pixels, the same as UI Automation `BoundingRectangle`.
-- **State:** `%LOCALAPPDATA%\claude-ghost\state.txt`, same `x|y|label|click|stamp|hwnd` format as macOS.
+- **State:** `%LOCALAPPDATA%\claude-ghost\state.txt`, same `x|y|label|click|stamp|hwnd` format as macOS. Named sessions use `sessions\NAME\` in the same folder.
+
+## Limits
+
+- **Smart App Control:** when it is on, Windows blocks these programs because they are built on your PC without a signature. The commands say so. The fix is a signed release.
+- **Key combinations** such as Ctrl+S can't be sent to a desktop app in the background. Use its menu or button. They do work in `browser`.
+- **Minimised windows** have no picture. `shot --restore` reopens one behind your other windows.
+- **Browser profiles** live in `%LOCALAPPDATA%\claude-ghost\browsers` and hold whatever you sign in to there. While one is open, other programs running under your Windows account could control it too. `browser close` ends that; delete the folder to forget it.
+- **Reduced motion:** the cursor follows the Windows "Animation effects" setting. `CLAUDE_CURSOR_MOTION=full` or `reduced` overrides it.
+- **Log:** `claude-control log on` records actions on this PC, never the typed text.
+
+## Tests
+
+`.github\tests\windows-tests.ps1 desktop` and `browser` run against real windows and check that the pointer and the foreground window never change.
